@@ -14,6 +14,12 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
 import { cn } from "@/lib/utils";
 
+// ⬇⬇⬇ 펫 일러스트 불러오기 (실제 파일 경로에 맞게 유지)
+// 예: src/img/Pet1.png, src/img/Pet2.png, src/img/Pet3.png
+import Pet1Img from "@/img/Pet1.png";
+import Pet2Img from "@/img/Pet2.png";
+import Pet3Img from "@/img/Pet3.png";
+
 // ─────────────────────────────
 // 타입 정의
 // ─────────────────────────────
@@ -34,7 +40,9 @@ type TodayGoal = {
 type PetPreview = {
   id: string;
   name?: string;
-  avatar_url?: string;
+  avatar_url?: string; // 실제로는 우리가 매핑해서 넣어줄 로컬 이미지 경로
+  is_main?: boolean;
+  experience?: number;
 };
 
 type RoomSummary = {
@@ -110,6 +118,19 @@ export default function Home() {
     };
   }, []);
 
+  // 로컬 펫 일러스트 선택 로직
+  // (여기서는 rarity 기준으로 나눴지만, name/id 기준으로 바꿔도 됨)
+  function getPetImage(p: any): string {
+    if (p.rarity === "legendary") {
+      return Pet3Img;
+    }
+    if (p.rarity === "epic") {
+      return Pet2Img;
+    }
+    // rare / common 등 나머지
+    return Pet1Img;
+  }
+
   // 대시보드용 데이터 한 번에 로드
   async function loadUserData(userId: string) {
     setLoadingDashboard(true);
@@ -142,8 +163,7 @@ export default function Home() {
       ).length;
       const activeGoals = allGoals.filter((g: any) => !g.completed);
 
-      // "오늘의 목표" = 그냥 진행 중인 목표 전체로 바꿨다.
-      // 즉, 아직 완료하지 않은 목표 전부를 홈에 뿌린다.
+      // "오늘의 목표" = 아직 완료하지 않은 목표 전체
       const relevantTodayGoals = activeGoals;
 
       // 오늘 카드에 뿌릴 리스트
@@ -163,8 +183,7 @@ export default function Home() {
           : 0;
       setTodayProgress(todayPct);
 
-      // 연속 달성 일수 (MIS_3)
-      // (백엔드에서 streak_days 제공된다면 반영, 없으면 0)
+      // streakDays (MIS_3) - 아직 백엔드 필드 없으면 0 유지
       // const inferredStreak =
       //   allGoals.length > 0 && allGoals[0].streak_days
       //     ? allGoals[0].streak_days
@@ -173,11 +192,32 @@ export default function Home() {
 
       // ----- 펫 정보
       const petList = petsRes.data || [];
+
+      // 메인 펫 1마리 찾기
+      const mainPet = petList.find((p: any) => p.is_main);
+
+      // 나머지 펫들 중 경험치 높은 순으로 정렬
+      const othersSorted = petList
+        .filter((p: any) => !p.is_main)
+        .sort(
+          (a: any, b: any) =>
+            (b.experience ?? 0) - (a.experience ?? 0)
+        );
+
+      // 프리뷰에 쓸 상위 3마리: [메인펫] + [경험치 TOP2]
+      const previewOrder = [
+        ...(mainPet ? [mainPet] : []),
+        ...othersSorted.slice(0, 2),
+      ];
+
+      // 여기서 avatar_url에 실제 import된 로컬 이미지 경로를 넣어준다
       setPetsTop3(
-        petList.slice(0, 3).map((p: any) => ({
+        previewOrder.map((p: any) => ({
           id: p.id,
           name: p.name,
-          avatar_url: p.avatar_url, // 준비된 펫 이미지 경로/URL 사용
+          avatar_url: getPetImage(p),
+          is_main: p.is_main,
+          experience: p.experience,
         }))
       );
 
@@ -204,15 +244,8 @@ export default function Home() {
       ]);
 
       // ----- 도전방(챌린지 방) 요약
-      // 나중에 Supabase에 challenge_rooms 같은 게 준비되면 여기서 setRooms 해주면 돼.
       const roomsTemp: RoomSummary[] = [
-        // 예시:
-        // {
-        //   id: "room-123",
-        //   title: "30일 플랭크 챌린지",
-        //   daysLeft: 2,
-        //   memberCount: 14,
-        // },
+        // 추후 Supabase challenge_rooms 연결
       ];
       setRooms(roomsTemp);
     } catch (err) {
@@ -253,7 +286,7 @@ export default function Home() {
             variant="hero"
             size="hero"
             className="group"
-            onClick={() => navigate("/goals")} // /goals 로 이동 (팝업에서 새 목표 추가)
+            onClick={() => navigate("/goals")} // /goals 로 이동
           >
             <TrendingUp className="w-5 h-5 group-hover:animate-pulse" />
             <span className="ml-2 font-korean">새로운 목표 달성하기</span>
@@ -281,7 +314,6 @@ export default function Home() {
 
 // ─────────────────────────────
 // 아래부터는 Home 내부에서만 쓰는 하위 컴포넌트들
-// (나중에 src/components/home/* 로 분리 추천)
 // ─────────────────────────────
 
 function GuestLanding({ stats }: { stats: StatCardData[] }) {
@@ -481,6 +513,7 @@ function TodayGoalsCard({
 
 function MyPetsPreview({ pets }: { pets: PetPreview[] }) {
   const navigate = useNavigate();
+
   return (
     <Card className="bg-card/50 border-2 border-border">
       <CardContent className="p-6">
@@ -496,7 +529,10 @@ function MyPetsPreview({ pets }: { pets: PetPreview[] }) {
               <button
                 key={pet.id}
                 onClick={() => navigate("/pets")}
-                className="aspect-square bg-gradient-primary rounded-lg flex flex-col items-center justify-center shadow-neon hover:shadow-neon-hover transition-all hover:scale-105 focus:outline-none"
+                className={cn(
+                  "relative aspect-square bg-gradient-primary rounded-lg flex flex-col items-center justify-center shadow-neon hover:shadow-neon-hover transition-all hover:scale-105 focus:outline-none",
+                  pet.is_main && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                )}
               >
                 {pet.avatar_url ? (
                   <img
@@ -507,6 +543,12 @@ function MyPetsPreview({ pets }: { pets: PetPreview[] }) {
                 ) : (
                   <Heart className="w-8 h-8 text-primary-foreground" />
                 )}
+
+                {pet.is_main && (
+                  <span className="absolute top-1 left-1 px-1.5 py-0.5 bg-primary text-primary-foreground font-pixel text-[10px] rounded-sm">
+                    MAIN
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -515,13 +557,6 @@ function MyPetsPreview({ pets }: { pets: PetPreview[] }) {
     </Card>
   );
 }
-
-
-
-
-
-
-
 
 function ActiveRooms({ rooms }: { rooms: RoomSummary[] }) {
   const navigate = useNavigate();

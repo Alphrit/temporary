@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import Pet1Img from "@/img/Pet1.png";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,7 @@ interface Pet {
   experience: number;
   is_main: boolean;
   stars: number;
+  avatar_url?: string;
 }
 
 const rarityColors = {
@@ -368,7 +370,11 @@ export default function Pets() {
               <div className={cn("h-48 bg-gradient-to-br flex items-center justify-center", rarityBg[pet.rarity])}>
                 <div className="relative">
                   <div className="w-32 h-32 bg-gradient-primary rounded-full flex items-center justify-center shadow-neon animate-float">
-                    <Heart className="w-16 h-16 text-primary-foreground" />
+                      <img
+                        src={pet.avatar_url && pet.avatar_url.trim() !== "" ? pet.avatar_url : Pet1Img}
+                        alt={pet.name}
+                        className="w-24 h-24 object-contain drop-shadow-[0_0_6px_rgba(255,255,255,0.6)]"
+                      />
                   </div>
                   <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-card/90 rounded-full border border-border">
                     <span className="font-pixel text-xs">Lv.{pet.level}</span>
